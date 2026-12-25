@@ -1,20 +1,21 @@
 # COPR Downloads
 
-Daily download statistics for the [iucar/cran](https://copr.fedorainfracloud.org/coprs/iucar/cran/) Fedora Copr project, the [cran2copr](https://github.com/cran4linux/cran2copr) repository that builds most of CRAN as RPMs for Fedora. Fedora Copr exposes no per-package download API; the finest figure it publishes is the cumulative RPM-download counter per chroot (a Fedora release plus architecture, such as `fedora-42-x86_64`), shown on the project page. This pipeline snapshots those counters once per day, differences the cumulative totals into per-day download counts, and publishes the result as SQLite shard files attached to a single rolling GitHub release tag (`current`).
+Daily download statistics for the [iucar/cran](https://copr.fedorainfracloud.org/coprs/iucar/cran/) Fedora Copr project, the [cran2copr](https://github.com/cran4linux/cran2copr) repository that builds most of CRAN as RPMs for Fedora. Fedora Copr exposes no per-package download API; the finest figure it publishes is the cumulative RPM-download counter per chroot (a Fedora release plus architecture, such as `fedora-44-x86_64`), shown on the project page. This pipeline snapshots those counters once per day, differences the cumulative totals into per-day download counts, and publishes the result as SQLite shard files attached to a single rolling GitHub release tag (`current`).
 
 > [!IMPORTANT]
 > **What these numbers mean, and what they do not.**
 >
-> - **Per chroot, not per package.** Copr's download hitcounter records a hit against the chroot, not the individual RPM, so there is no public per-package count for this project. Every row in `copr_downloads_daily` is a Fedora release plus architecture (`fedora-42-x86_64`), aggregated over all RPMs in that chroot. This is a platform limitation, not a pipeline choice.
-> - **Cumulative counters, differenced into daily counts.** The source value (`rpms_total`) is an all-time cumulative count that Copr has maintained since long before this pipeline existed. `rpms_delta` is the rise since the previous daily snapshot, that is, downloads on that day. The per-day series therefore begins on the pipeline's first run, while `rpms_total` reflects the full history.
+> - **Per chroot, not per package.** Copr's download hitcounter records a hit against the chroot, not the individual RPM, so there is no public per-package count for this project. Every row in `copr_downloads_daily` is a Fedora release plus architecture (`fedora-44-x86_64`), aggregated over all RPMs in that chroot. This is a platform limitation, not a pipeline choice.
+> - **Cumulative counters, differenced into daily counts.** The source value (`rpms_total`) is an all-time cumulative count that Copr has maintained since long before this pipeline existed. `rpms_delta` is the rise since the previous snapshot. Since 2026-12-12 the snapshot is taken at 05:30 UTC, so most of a row's downloads happened the day before its `date`. Earlier ones were taken at changing hours, so their deltas cover longer and shorter spans than a day. The row after a missed day holds the downloads of both days. The per-day series begins with the first snapshot, on 2026-06-30, while `rpms_total` reflects the full history.
 > - **Deltas are blank on the first snapshot and on resets.** The first day a chroot is seen has no `rpms_delta` (`NULL`). If a cumulative counter ever decreases (a chroot rebuild, an EOL purge, or a Copr-side recount), that day's delta is recorded as `NULL` rather than a negative, so window sums never see a phantom drop.
+> - **A chroot's rows end when Copr drops it from the project page**, as it did with Fedora 41 in July 2026 and Fedora 42 in December 2026. The chroot keeps its row in `copr_downloads_summary`, with the last counter seen; `last_date` says when that was.
 > - **Counts include mirror, CDN, and bot traffic.** Copr serves RPMs through a CDN; the counter increments on redirected requests, which include re-downloads by mirrors, CI systems, containers, and crawlers. Treat the figures as relative popularity and trend signals, not as a count of distinct human installs.
 > - **`.repo` fetches are a separate, noisier metric.** `copr_repo_downloads_daily` tracks how often each release's `.repo` enablement file was fetched (the `(N downloads)` figure on the project page). It is a rough proxy for new repo enablements and is far smaller and noisier than the RPM counter.
 > - **Not comparable to `cran-downloads`, `r2u-downloads`, or `bioconductor-downloads`.** CRAN cranlogs are daily per-package single-mirror counts; r2u counts are apt fetches of `.deb` files; Bioconductor counts are monthly distinct-IP figures. These are CDN RPM hits aggregated per chroot. Different populations, different methods: do not compare magnitudes.
 
 ## Data Access
 
-All shards live as assets on the [`current` release](https://github.com/r-observatory/copr-downloads/releases/tag/current). Each daily run uploads only the shards that changed; the rest remain unchanged.
+All shards live as assets on the [`current` release](https://github.com/r-observatory/copr-downloads/releases/tag/current). Each daily run uploads only the shards that changed; the rest remain unchanged. The files are plain SQLite databases, not compressed, and small: under 1 MB each.
 
 ### Recent data (last 400 days)
 
@@ -33,11 +34,11 @@ download.file(url, "copr-downloads-recent.db", mode = "wb")
 library(RSQLite)
 con <- dbConnect(SQLite(), "copr-downloads-recent.db")
 
-# Daily RPM downloads for the Fedora 42 chroot over the last 30 days
+# Daily RPM downloads for the Fedora 44 chroot over the last 30 days
 dbGetQuery(con, "
   SELECT date, rpms_delta
   FROM copr_downloads_daily
-  WHERE chroot = 'fedora-42-x86_64'
+  WHERE chroot = 'fedora-44-x86_64'
     AND rpms_delta IS NOT NULL
   ORDER BY date DESC LIMIT 30
 ")
@@ -68,7 +69,7 @@ con.close()
 
 ### Per-year archives
 
-Each calendar year of snapshots has its own shard (history begins the year this pipeline launched):
+Each calendar year of snapshots has its own shard (history begins on 2026-06-30):
 
 ```bash
 gh release download current \
@@ -81,7 +82,7 @@ gh release download current \
 ```bash
 gh release download current \
   --repo r-observatory/copr-downloads \
-  --pattern "copr-downloads-*.db"
+  --pattern "copr-downloads-20*.db"
 ```
 
 ### Summary only
@@ -96,7 +97,7 @@ gh release download current \
 
 ### Manifest
 
-`manifest.json` lists which shards changed in the most recent run, the source kind (`overview` for a live read, `frozen` for a heartbeat when the page was unreachable), per-shard coverage, and freshness timestamps.
+`manifest.json` lists which shards changed in the most recent run, the source kind (`overview` for a live read, `frozen` for a heartbeat when the page was unreachable), per-shard coverage, and freshness timestamps. `summary.latest_date` is the day of the newest snapshot.
 
 ```bash
 gh release download current \
@@ -112,7 +113,7 @@ cat manifest.json
 ```sql
 SELECT date, rpms_delta
   FROM copr_downloads_daily
- WHERE chroot = 'fedora-43-x86_64'
+ WHERE chroot = 'fedora-44-x86_64'
    AND rpms_delta IS NOT NULL
  ORDER BY date DESC
  LIMIT 30;
@@ -138,6 +139,10 @@ SELECT release, date, repo_delta
  ORDER BY date DESC, release;
 ```
 
+## Updates
+
+One snapshot a day, at 05:30 UTC. `summary.latest_date` in the [manifest](#manifest) is the newest one.
+
 ## Schema
 
 ### `copr_downloads_daily`
@@ -146,7 +151,7 @@ One row per chroot per daily snapshot. Present in `copr-downloads-recent.db` (la
 
 | Column | Type | Description |
 |---|---|---|
-| `chroot` | TEXT | Fedora release plus architecture, e.g. `fedora-42-x86_64` (PK part 1) |
+| `chroot` | TEXT | Fedora release plus architecture, e.g. `fedora-44-x86_64` (PK part 1) |
 | `date` | TEXT | Snapshot date `YYYY-MM-DD`, UTC (PK part 2) |
 | `rpms_total` | INTEGER | Cumulative all-time RPM downloads reported that day |
 | `rpms_delta` | INTEGER | Downloads since the previous snapshot; `NULL` on the first snapshot or a counter reset |
@@ -157,7 +162,7 @@ One row per Fedora release per daily snapshot, tracking `.repo` enablement-file 
 
 | Column | Type | Description |
 |---|---|---|
-| `release` | TEXT | Fedora release, e.g. `fedora-42` (PK part 1) |
+| `release` | TEXT | Fedora release, e.g. `fedora-44` (PK part 1) |
 | `date` | TEXT | Snapshot date `YYYY-MM-DD`, UTC (PK part 2) |
 | `repo_total` | INTEGER | Cumulative `.repo` fetches reported that day |
 | `repo_delta` | INTEGER | `.repo` fetches since the previous snapshot; `NULL` on the first snapshot or a reset |
