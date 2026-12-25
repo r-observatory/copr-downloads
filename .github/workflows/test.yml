@@ -24,5 +24,7 @@ jobs:
             any::xml2
             any::testthat
             any::withr
+            any::yaml
+      # Without SKIP_DICTIONARY_TEST: a column without a description stops here.
       - name: Run unit tests
         run: Rscript tests/testthat.R
