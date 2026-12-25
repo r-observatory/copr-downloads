@@ -108,3 +108,16 @@ test_that("run_update is idempotent on a same-day re-run (replaces, never duplic
   v <- DBI::dbGetQuery(con, "SELECT rpms_total FROM copr_downloads_daily WHERE date='2026-06-10'")$rpms_total
   expect_equal(v, 1010L)
 })
+
+test_that("a forced rebuild reads every year file, and stops when one does not download", {
+  tmp <- withr::local_tempdir()
+  pub <- file.path(tmp, "pub"); dir.create(pub)
+  p <- parsed_row("fedora-42", "x86_64", 1000, 5)
+  run_update(fake_io(pub, p, as.POSIXct("2026-06-10 06:00:00", tz = "UTC")), file.path(tmp, "out1"))
+  publish(file.path(tmp, "out1"), pub)
+  again <- function(out) run_update(fake_io(pub, p, as.POSIXct("2026-06-11 06:00:00", tz = "UTC")),
+                                    file.path(tmp, out), force_full = TRUE)
+  expect_true("copr-downloads-2026.db" %in% again("out2")$changed_shards)
+  unlink(file.path(pub, "copr-downloads-2026.db"))
+  expect_error(again("out3"), "copr-downloads-2026.db is on the release but could not be downloaded")
+})
