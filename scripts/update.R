@@ -152,7 +152,13 @@ run_update <- function(io, out_dir, force_full = FALSE, dictionary = DICTIONARY_
     rpm_all[c("chroot", "date", "rpms_total", "rpms_delta")])
   summary_df <- build_summary(con, today_str)
 
-  years <- if (isTRUE(force_full)) sort(unique(substr(rpm_all$date, 1, 4))) else format(today, "%Y")
+  # Today's year, and the year of the last day in the recent file: after New Year
+  # that is the old one. When a run of 31 December put the old year's file on the
+  # release and stopped before the recent file, today's difference holds that
+  # day's downloads as well, and the old file must not. The recent file holds 400
+  # days, so all of the old year is in it.
+  last  <- if (nrow(rpm_hist) > 0) max(rpm_hist$date) else today_str
+  years <- sort(unique(substr(if (isTRUE(force_full)) rpm_all$date else c(last, today_str), 1, 4)))
   changed_shards <- character(0); shard_updates <- list()
   for (yr in years) {
     shard <- sprintf("copr-downloads-%s.db", yr)

@@ -121,3 +121,46 @@ test_that("a forced rebuild reads every year file, and stops when one does not d
   unlink(file.path(pub, "copr-downloads-2026.db"))
   expect_error(again("out3"), "copr-downloads-2026.db is on the release but could not be downloaded")
 })
+
+# The files of a run go up one by one, and it can stop after any of them. The next run starts from the
+# recent file. When that lacks 31 December and the old year's file has it, the new year's first day
+# counts it once more.
+test_that("every download counts once over the turn of the year, wherever a run stops", {
+  days <- format(seq(as.Date("2026-12-28"), as.Date("2027-01-03"), by = 1))
+  # The run of `day` puts only its first `up` files on the release. 100 downloads a day.
+  one_run <- function(pub, day, up = Inf) {
+    out <- withr::local_tempdir()
+    at <- match(day, days)
+    res <- run_update(fake_io(pub, parsed_row("fedora-42", "x86_64", 1000 + 100 * at, 10 * at),
+                              as.POSIXct(paste(day, "06:00:00"), tz = "UTC")), out)
+    files <- c(res$changed_shards, "manifest.json")
+    file.copy(file.path(out, files[seq_len(min(up, length(files)))]), pub, overwrite = TRUE)
+    length(files)
+  }
+  sums <- function(pub, files) {
+    rowSums(vapply(files, function(f) {
+      con <- DBI::dbConnect(RSQLite::SQLite(), file.path(pub, f))
+      on.exit(DBI::dbDisconnect(con))
+      c(DBI::dbGetQuery(con, "SELECT SUM(rpms_delta) AS n FROM copr_downloads_daily")$n,
+        DBI::dbGetQuery(con, "SELECT SUM(repo_delta) AS n FROM copr_repo_downloads_daily")$n)
+    }, numeric(2)))
+  }
+  before <- withr::local_tempdir()
+  for (day in days[1:3]) one_run(before, day)
+
+  old <- "2026-12-31"
+  new <- "2027-01-01"
+  stops <- c(lapply(0:3, function(n) stats::setNames(n, old)), lapply(0:4, function(n) stats::setNames(n, new)),
+             lapply(0:3, function(n) stats::setNames(c(n, n), c(old, new))))
+  for (stop in stops) {
+    pub <- withr::local_tempdir()
+    file.copy(list.files(before, full.names = TRUE), pub)
+    for (day in days[4:7]) {
+      n <- one_run(pub, day, if (day %in% names(stop)) stop[[day]] else Inf)
+      if (day %in% names(stop)) expect_lt(stop[[day]], n)
+    }
+    info <- paste("files up:", paste(names(stop), stop, collapse = ", "))
+    expect_equal(sums(pub, c("copr-downloads-2026.db", "copr-downloads-2027.db")), c(600, 60), info = info)
+    expect_equal(sums(pub, "copr-downloads-recent.db"), c(600, 60), info = info)
+  }
+})
