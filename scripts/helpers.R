@@ -333,6 +333,21 @@ summary_integrity_core <- function(db_path, complete = TRUE) {
   )
 }
 
+# Write data_dictionary, the descriptions kept in `csv`, into each database file
+# of `paths`. A fault is a warning: it must not cost the day.
+describe_files <- function(paths, csv) {
+  tryCatch({
+    rows <- read_dictionary(csv)
+    for (path in paths) {
+      con <- DBI::dbConnect(RSQLite::SQLite(), path)
+      tryCatch(write_dictionary(con, rows), finally = DBI::dbDisconnect(con))
+    }
+  }, error = function(e) {
+    cat("::warning::data_dictionary not written: ", conditionMessage(e), "\n", sep = "")
+  })
+  invisible(NULL)
+}
+
 # Write the manifest object as pretty JSON, preserving nulls and empty arrays.
 # `core` (optional) is a named list of TOP-LEVEL fields to merge into the
 # manifest - used to attach the integrity/completeness core built by

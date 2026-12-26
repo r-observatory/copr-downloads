@@ -30,6 +30,10 @@ if (!exists("parse_overview_html", mode = "function")) {
   source(file.path(.script_dir, "config.R"))
   source(file.path(.script_dir, "helpers.R"))
 }
+if (!exists("read_dictionary", mode = "function")) source(file.path(.script_dir, "dictionary.R"))
+
+# What each published table and column means.
+DICTIONARY_CSV <- file.path(.script_dir, "..", "dictionary.csv")
 
 iso <- function(t) format(t, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 
@@ -56,7 +60,7 @@ embed_summary <- function(recent_path, summary_df) {
   if (nrow(summary_df) > 0) DBI::dbWriteTable(con, "copr_downloads_summary", summary_df, append = TRUE)
 }
 
-run_update <- function(io, out_dir, force_full = FALSE) {
+run_update <- function(io, out_dir, force_full = FALSE, dictionary = DICTIONARY_CSV) {
   dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   manifest_path <- file.path(out_dir, "manifest.json")
   recent_path   <- file.path(out_dir, "copr-downloads-recent.db")
@@ -168,6 +172,8 @@ run_update <- function(io, out_dir, force_full = FALSE) {
   export_summary_shard(summary_path, summary_df)
   changed_shards <- c(changed_shards, "copr-downloads-recent.db", "copr-downloads-summary.db")
   shard_updates[["copr-downloads-recent.db"]] <- coverage(r_rpm)
+  # What each table and column means, in every file this run uploads.
+  describe_files(file.path(out_dir, changed_shards), dictionary)
 
   # Integrity / completeness core for the summary DB the downstream merge pulls.
   # Computed from the finalized on-disk copr-downloads-summary.db (written just

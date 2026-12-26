@@ -186,6 +186,10 @@ Per-chroot standing, rebuilt each run and anchored to the latest snapshot date. 
 | `first_date` | TEXT | First snapshot date for the chroot |
 | `last_date` | TEXT | Latest snapshot date for the chroot |
 
+### `data_dictionary`
+
+What each table and column means. In every file a run writes.
+
 ## How it works
 
 A daily GitHub Actions job (05:30 UTC) fetches the iucar/cran project overview page with a plain non-browser User-Agent (which the Copr anti-scraper gate serves directly, with no proof-of-work), parses the per-chroot `(N)*` RPM counters and per-release `(N downloads)` `.repo` counters out of the server-rendered HTML, and appends one daily snapshot to the history pulled from the `current` release. The cumulative counters are differenced per chroot into daily deltas, every affected year shard plus the rolling `copr-downloads-recent.db` and `copr-downloads-summary.db` are rebuilt, and only the changed shards are uploaded (with `manifest.json` last, so a crash leaves the prior state authoritative). When the overview page is unreachable, the run is a cheap heartbeat that refreshes `last_checked` and leaves the prior release intact.
