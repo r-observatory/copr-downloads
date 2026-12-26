@@ -9,6 +9,12 @@ source(file.path(.copr_root, "scripts", "helpers.R"))
 .copr_update <- file.path(.copr_root, "scripts", "update.R")
 if (file.exists(.copr_update)) source(.copr_update)
 
+# The descriptions the scripts write unless a test names others, so that a fault
+# in the real dictionary.csv cannot reach these tests.
+assign("DICTIONARY_CSV", tempfile(fileext = ".csv"), envir = globalenv())
+writeLines(c('"table_name","column_name","description","unit","null_means","source"',
+             '"copr_downloads_summary","","One row per package.","","",""'), DICTIONARY_CSV)
+
 fixture_path <- function(...) {
   file.path(.copr_root, "tests", "testthat", "fixtures", ...)
 }
