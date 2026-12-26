@@ -77,7 +77,7 @@ test_that("the first run makes the release and fills it", {
 })
 
 test_that("an upload that fails takes nothing off the release and fails the job", {
-  gh <- local_fake_gh(.old, fail = "upload-incoming-copr-downloads-recent.db.part")
+  gh <- local_fake_gh(.old, fail = "upload-copr-downloads-recent.db")
   r <- run_step(.publish_step, local_checkout(.new_out()))
   expect_gt(r$status, 0L)
   expect_setequal(gh$names(), names(.old))
